@@ -1397,7 +1397,8 @@
       }
       renderActiveView();
     });
-// ==========================================
+
+    // ==========================================
     // 7. MODO PWA (SERVICE WORKER, OFFLINE E INSTALACIÓN)
     // ==========================================
     const offlineBadge = document.getElementById('offlineBadge');
@@ -1440,6 +1441,7 @@
         // Silenciar si se abre en entorno sin soporte SW
       });
     }
+
     // Inicialización segura
     renderActiveView();
   }
