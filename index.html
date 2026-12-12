@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#171715" />
+  <meta name="description" content="Coteria — Gestión comercial de pedidos, abonos, inventario y clientes." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Coteria" />
+  <title>Coteria — Gestión Comercial</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Barra Lateral Compacta -->
+    <aside class="side-rail" aria-label="Accesos rápidos">
+      <button type="button" class="rail-btn active" data-tab="overview" title="Resumen">⌂</button>
+      <button type="button" class="rail-btn" data-tab="pipeline" title="Pedidos">☷</button>
+      <button type="button" class="rail-btn" data-tab="inventory" title="Inventario">◫</button>
+      <button type="button" class="rail-btn" data-tab="customers" title="Clientes">☺</button>
+      <button type="button" class="rail-btn" data-tab="finance" title="Caja y Pagos">$</button>
+      <button type="button" class="rail-btn" data-tab="growth" title="Crecimiento">↗</button>
+      <div class="rail-spacer"></div>
+      <button type="button" class="rail-btn" data-action="open-theme-picker" title="Paletas de colores">◐</button>
+      <button type="button" class="rail-btn accent" data-action="open-new-order" title="Nuevo Pedido">+</button>
+    </aside>
+
+    <!-- Contenedor Principal -->
+    <div class="main-wrapper">
+      <!-- Barra Superior Fija -->
+      <header class="top-navbar">
+        <div class="brand">
+          <span class="brand-logo">C</span>
+          <span class="brand-name">Coteria <small>VE</small></span>
+          <span id="offlineBadge" class="badge badge-ochre" hidden>Sin conexión</span>
+        </div>
+
+        <nav class="nav-pills" id="navPills" aria-label="Navegación principal">
+          <button type="button" class="nav-pill active" data-tab="overview">Resumen</button>
+          <button type="button" class="nav-pill" data-tab="pipeline">Pedidos</button>
+          <button type="button" class="nav-pill" data-tab="inventory">Inventario</button>
+          <button type="button" class="nav-pill" data-tab="customers">Clientes</button>
+          <button type="button" class="nav-pill" data-tab="finance">Caja y Pagos</button>
+          <button type="button" class="nav-pill" data-tab="growth">Crecimiento</button>
+        </nav>
+
+        <div class="top-right-stack">
+          <div class="top-controls">
+            <button type="button" id="btnInstallPwa" class="btn-forest-sm" hidden title="Instalar Coteria en este dispositivo">📲 Instalar App</button>
+            <button type="button" id="btnExportBackup" class="btn-secondary-sm" title="Descargar copia de seguridad JSON">↓ Respaldo</button>
+            <button type="button" id="btnImportBackup" class="btn-secondary-sm" title="Restaurar desde archivo JSON">↑ Restaurar</button>
+            <input type="file" id="importFileInput" accept=".json,application/json" hidden />
+            <button type="button" id="btnResetSystem" class="btn-danger-sm" title="Borrar todos los datos y empezar de cero">Reiniciar</button>
+          </div>
+
+          <div class="currency-widget" aria-label="Control de tasas de cambio">
+            <label for="rateInput">Bs/$</label>
+            <input type="number" id="rateInput" step="0.01" min="0" placeholder="0.00" />
+            <span class="rate-sep">|</span>
+            <label for="copRateInput">COP/$</label>
+            <input type="number" id="copRateInput" step="1" min="0" placeholder="0" />
+            <button type="button" id="toggleCurrencyBtn" class="btn-forest-sm">Moneda: $</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- VISTA 1: RESUMEN (OVERVIEW) -->
+      <section class="view-section active" id="view-overview">
+        <div class="view-header">
+          <div>
+            <h1>Resumen del Negocio</h1>
+            <p class="subtitle">Métricas calculadas en tiempo real con tus ventas, costos y abonos en Coteria</p>
+          </div>
+          <div class="header-actions">
+            <button type="button" class="btn-secondary" data-action="open-new-product">+ Producto</button>
+            <button type="button" class="btn-primary" data-action="open-new-order">+ Nuevo Pedido</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="overviewKpis"></div>
+
+        <div class="overview-grid">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Distribución de Ventas por Estado</h3>
+                <p class="subtitle">Montos acumulados según la etapa del pedido</p>
+              </div>
+              <div class="goal-editor">
+                <label for="monthlyGoalInput" class="subtitle">Meta $:</label>
+                <input type="number" id="monthlyGoalInput" step="50" min="0" placeholder="0" />
+              </div>
+            </div>
+            <div class="chart-bars" id="revenueChart"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <h3>Meta Mensual y Embudo</h3>
+                <p class="subtitle">Avance sobre objetivo configurado</p>
+              </div>
+            </div>
+            <div class="quota-box">
+              <div class="quota-circle" id="quotaCircle">
+                <span id="quotaPercent">0%</span>
+              </div>
+              <div class="quota-info">
+                <strong id="quotaAmount">$0.00 / $0.00</strong>
+                <p class="subtitle">Vendido en pedidos activos y entregados</p>
+                <div class="stage-bar" id="stageMixBar"></div>
+                <div class="legend-inline">
+                  <span><i class="dot ochre"></i>Cotizando</span>
+                  <span><i class="dot forest"></i>Apartado</span>
+                  <span><i class="dot terracotta"></i>Por entregar</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-subhead">
+          <h3>Pedidos Activos y Cerrados</h3>
+          <span class="subtitle">Haz clic para registrar abonos, editar, marcar entregado o enviar nota por WhatsApp</span>
+        </div>
+        <div class="hot-deals-grid" id="hotDealsGrid"></div>
+      </section>
+
+      <!-- VISTA 2: PEDIDOS (KANBAN DRAG & DROP) -->
+      <section class="view-section" id="view-pipeline">
+        <div class="view-header">
+          <div>
+            <h1>Tablero de Pedidos y Encargos</h1>
+            <p class="subtitle">Arrastra las tarjetas entre columnas o usa los botones para avanzar</p>
+          </div>
+          <div class="header-actions">
+            <input type="search" id="searchOrdersInput" class="search-input" placeholder="Buscar cliente o producto..." />
+            <button type="button" class="btn-primary" data-action="open-new-order">+ Nuevo Pedido</button>
+          </div>
+        </div>
+
+        <div class="kanban-board">
+          <div class="kanban-col" data-stage="cotizando">
+            <div class="kanban-col-head">
+              <span><i class="dot ochre"></i> Cotizando / Preguntó</span>
+              <span class="col-count" id="count-cotizando">0</span>
+            </div>
+            <div class="kanban-cards" id="col-cotizando"></div>
+          </div>
+
+          <div class="kanban-col" data-stage="apartado">
+            <div class="kanban-col-head">
+              <span><i class="dot forest"></i> Apartado / Con Abono</span>
+              <span class="col-count" id="count-apartado">0</span>
+            </div>
+            <div class="kanban-cards" id="col-apartado"></div>
+          </div>
+
+          <div class="kanban-col" data-stage="entregar">
+            <div class="kanban-col-head">
+              <span><i class="dot terracotta"></i> Por Entregar / Saldo</span>
+              <span class="col-count" id="count-entregar">0</span>
+            </div>
+            <div class="kanban-cards" id="col-entregar"></div>
+          </div>
+        </div>
+
+        <!-- Zonas de cierre rápido -->
+        <div class="drop-zones-grid">
+          <div class="drop-zone won" data-stage="entregado">
+            <div>
+              <strong>✓ Entregado y Cerrado</strong>
+              <p class="subtitle" id="count-entregado-text">0 pedidos completados</p>
+            </div>
+            <span class="badge badge-forest">Arrastra aquí al entregar</span>
+          </div>
+
+          <div class="drop-zone lost" data-stage="cancelado">
+            <div>
+              <strong>✕ Cancelado / Caído</strong>
+              <p class="subtitle" id="count-cancelado-text">0 pedidos cancelados</p>
+            </div>
+            <span class="badge badge-dark">Arrastra aquí para cancelar</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- VISTA 3: INVENTARIO / CATÁLOGO -->
+      <section class="view-section" id="view-inventory">
+        <div class="view-header">
+          <div>
+            <h1>Catálogo e Inventario</h1>
+            <p class="subtitle">Controla costos de compra, precios de venta, ganancias y stock disponible</p>
+          </div>
+          <button type="button" class="btn-primary" data-action="open-new-product">+ Agregar Producto</button>
+        </div>
+
+        <div class="kpi-grid" id="inventoryKpis"></div>
+
+        <div class="card">
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Producto</th>
+                  <th>Categoría</th>
+                  <th>Costo ($)</th>
+                  <th>Venta ($)</th>
+                  <th>Ganancia/u</th>
+                  <th>Stock</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="inventoryTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VISTA 4: CLIENTES -->
+      <section class="view-section" id="view-customers">
+        <div class="view-header">
+          <div>
+            <h1>Cartera de Clientes</h1>
+            <p class="subtitle">Historial de compras, entregas y contacto directo por WhatsApp</p>
+          </div>
+          <div class="filter-pills" id="customerFilters">
+            <button type="button" class="filter-pill active" data-segment="all">Todos</button>
+            <button type="button" class="filter-pill" data-segment="Mayorista">Mayorista</button>
+            <button type="button" class="filter-pill" data-segment="Frecuente">Frecuente</button>
+            <button type="button" class="filter-pill" data-segment="Detal">Detal</button>
+          </div>
+        </div>
+
+        <div class="customers-layout">
+          <div class="card customer-detail-card" id="customerDetailPanel"></div>
+          <div class="customer-list-grid" id="customerListGrid"></div>
+        </div>
+      </section>
+
+      <!-- VISTA 5: CAJA Y PAGOS (FINANCE) -->
+      <section class="view-section" id="view-finance">
+        <div class="view-header">
+          <div>
+            <h1>Caja, Abonos y Pagos</h1>
+            <p class="subtitle">Control de dinero cobrado, saldos por cobrar y exportación a Excel/CSV</p>
+          </div>
+          <div class="header-actions">
+            <select id="financeStatusFilter" class="search-input" style="min-width: 170px;">
+              <option value="all">Todos los pedidos</option>
+              <option value="pending">Con saldo pendiente</option>
+              <option value="paid">Pagados completos</option>
+              <option value="canceled">Cancelados</option>
+            </select>
+            <button type="button" class="btn-secondary" id="btnExportCsv">Exportar CSV</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="financeKpis"></div>
+
+        <div class="card">
+          <div class="table-responsive">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Nota #</th>
+                  <th>Cliente</th>
+                  <th>Producto</th>
+                  <th>Método</th>
+                  <th>Total</th>
+                  <th>Abonado</th>
+                  <th>Restante</th>
+                  <th>Estado</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="financeTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- VISTA 6: CRECIMIENTO (GROWTH) -->
+      <section class="view-section" id="view-growth">
+        <div class="view-header">
+          <div>
+            <h1>Crecimiento y Rentabilidad Real</h1>
+            <p class="subtitle">Ganancia neta calculada según tus costos de mercancía y canales activos</p>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="growthKpis"></div>
+
+        <div class="overview-grid">
+          <div class="card">
+            <div class="card-header">
+              <h3>Ventas por Segmento de Cliente</h3>
+              <span class="subtitle">Mayorista vs Frecuente vs Detal</span>
+            </div>
+            <div id="segmentBreakdown"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h3>Canales de Venta (¿De dónde llegan?)</h3>
+              <span class="subtitle">Distribución real de tus pedidos</span>
+            </div>
+            <div id="channelsList"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- MODAL: CREAR / EDITAR PEDIDO -->
+  <div class="modal-backdrop" id="orderFormModal" role="dialog" aria-modal="true" aria-labelledby="orderModalTitle">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="orderModalTitle">Registrar Nuevo Pedido</h3>
+        <button type="button" class="icon-close" data-close="orderFormModal" aria-label="Cerrar">✕</button>
+      </div>
+      <form id="orderForm" class="form-grid">
+        <input type="hidden" name="orderId" id="orderIdField" />
+
+        <label>Nombre del Cliente
+          <input type="text" name="customer" required placeholder="Nombre y apellido" />
+        </label>
+        <label>WhatsApp (código país + número)
+          <input type="text" name="phone" required placeholder="584120000000" />
+        </label>
+
+        <label>Seleccionar del Catálogo (Opcional)
+          <select name="productId" id="orderProductSelect">
+            <option value="">-- Producto manual --</option>
+          </select>
+        </label>
+        <label>Cantidad
+          <input type="number" name="qty" id="orderQtyInput" min="1" value="1" required />
+        </label>
+
+        <label class="full">Descripción del Producto / Encargo
+          <input type="text" name="product" id="orderProductNameInput" required placeholder="Nombre o detalle del artículo" />
+        </label>
+
+        <label>Costo Total Mercancía ($)
+          <input type="number" step="0.01" min="0" name="unitCost" id="orderCostInput" value="0" required />
+        </label>
+        <label>Precio Total Venta ($)
+          <input type="number" step="0.01" min="0" name="total" id="orderTotalInput" required placeholder="0.00" />
+        </label>
+
+        <label>Monto Abonado ($)
+          <input type="number" step="0.01" min="0" name="paid" id="orderPaidInput" value="0" />
+        </label>
+        <label>Etapa del Pedido
+          <select name="stage" id="orderStageSelect">
+            <option value="auto">Automático según pago</option>
+            <option value="cotizando">Cotizando / Preguntó</option>
+            <option value="apartado">Apartado / Con Abono</option>
+            <option value="entregar">Por Entregar / Saldo</option>
+            <option value="entregado">Entregado y Cerrado</option>
+            <option value="cancelado">Cancelado</option>
+          </select>
+        </label>
+
+        <label>Segmento
+          <select name="segment">
+            <option value="Detal">Detal</option>
+            <option value="Frecuente">Frecuente</option>
+            <option value="Mayorista">Mayorista</option>
+          </select>
+        </label>
+        <label>Método de Pago
+          <select name="method">
+            <option value="Pago Móvil">Pago Móvil</option>
+            <option value="Zelle">Zelle</option>
+            <option value="Binance USDT">Binance USDT</option>
+            <option value="Efectivo $">Efectivo $</option>
+            <option value="Pesos COP">Pesos COP</option>
+            <option value="Cashea / Cuotas">Cashea / Cuotas</option>
+            <option value="Transferencia Bs">Transferencia Bs</option>
+          </select>
+        </label>
+
+        <label>Canal de Venta
+          <select name="channel">
+            <option value="WhatsApp">WhatsApp</option>
+            <option value="Instagram">Instagram</option>
+            <option value="TikTok">TikTok</option>
+            <option value="Referido">Referido</option>
+            <option value="Marketplace">Marketplace</option>
+          </select>
+        </label>
+        <label>Entrega / Agencia
+          <input type="text" name="delivery" placeholder="Agencia o zona de entrega" />
+        </label>
+
+        <div class="form-actions full">
+          <button type="button" class="btn-secondary" data-close="orderFormModal">Cancelar</button>
+          <button type="submit" class="btn-primary" id="orderSubmitBtn">Guardar Pedido</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CREAR / EDITAR PRODUCTO EN INVENTARIO -->
+  <div class="modal-backdrop" id="productFormModal" role="dialog" aria-modal="true" aria-labelledby="productModalTitle">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3 id="productModalTitle">Agregar Producto al Catálogo</h3>
+        <button type="button" class="icon-close" data-close="productFormModal" aria-label="Cerrar">✕</button>
+      </div>
+      <form id="productForm" class="form-grid">
+        <input type="hidden" name="productId" id="productIdField" />
+
+        <label class="full">Nombre del Producto
+          <input type="text" name="name" required placeholder="Nombre del artículo" />
+        </label>
+        <label>Categoría
+          <input type="text" name="category" required placeholder="Categoría" />
+        </label>
+        <label>Stock Disponible (Unidades)
+          <input type="number" name="stock" min="0" value="0" required />
+        </label>
+        <label>Costo de Compra ($)
+          <input type="number" step="0.01" min="0" name="cost" required placeholder="0.00" />
+        </label>
+        <label>Precio de Venta ($)
+          <input type="number" step="0.01" min="0" name="price" required placeholder="0.00" />
+        </label>
+
+        <div class="form-actions full">
+          <button type="button" class="btn-secondary" data-close="productFormModal">Cancelar</button>
+          <button type="submit" class="btn-primary" id="productSubmitBtn">Guardar Producto</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: DETALLE / ABONOS / NOTA DE ENTREGA -->
+  <div class="modal-backdrop" id="detailModal" role="dialog" aria-modal="true" aria-label="Detalle de pedido">
+    <div class="modal-box modal-forest" id="detailModalContent"></div>
+  </div>
+
+  <!-- MODAL: SELECTOR DE PALETAS DE COLORES -->
+  <div class="modal-backdrop" id="themeModal" role="dialog" aria-modal="true" aria-labelledby="themeModalTitle">
+    <div class="modal-box">
+      <div class="modal-head">
+        <div>
+          <h3 id="themeModalTitle">Paletas de Colores</h3>
+          <p class="subtitle">Selecciona la estética de tu entorno de trabajo</p>
+        </div>
+        <button type="button" class="icon-close" data-close="themeModal" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="theme-list" id="themeOptionsList"></div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
