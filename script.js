@@ -228,7 +228,6 @@
       const kpiContainer = document.getElementById('overviewKpis');
       if (kpiContainer) {
         if (MOBILE_QUERY.matches) {
-          // Vista móvil limpia sin abrumar con exceso de números
           kpiContainer.className = 'mobile-overview-summary';
           kpiContainer.innerHTML = `
             <div class="mobile-hero-card">
@@ -261,7 +260,6 @@
             </div>
           `;
         } else {
-          // Vista escritorio completa intacta
           kpiContainer.className = 'kpi-grid';
           kpiContainer.innerHTML = `
             <div class="kpi-card">
@@ -1327,4 +1325,249 @@
           if (paid !== safeNum(prev.paid)) {
             const diff = paid - safeNum(prev.paid);
             if (diff > 0) {
-              updatedPayments.push({ amount: diff, method: fd.get('method'),
+              updatedPayments.push({ amount: diff, method: fd.get('method'), date: `${today} (ajuste)` });
+            } else {
+              updatedPayments = paid > 0 ? [{ amount: paid, method: fd.get('method'), date: `${today} (editado)` }] : [];
+            }
+          }
+
+          orders[idx] = {
+            ...prev,
+            customer: String(fd.get('customer') || '').trim(),
+            phone: String(fd.get('phone') || '').replace(/\D/g, ''),
+            segment: fd.get('segment'),
+            product: String(fd.get('product') || '').trim(),
+            qty,
+            costTotal,
+            total,
+            paid,
+            stage: finalStage,
+            method: fd.get('method'),
+            channel: fd.get('channel'),
+            delivery: String(fd.get('delivery') || '').trim() || 'Acordar entrega',
+            payments: updatedPayments
+          };
+        }
+      } else {
+        const prodId = fd.get('productId');
+        if (prodId) {
+          const prod = products.find((p) => p.id === prodId);
+          if (prod) prod.stock = Math.max(0, safeNum(prod.stock) - qty);
+        }
+
+        const nextNum =
+          orders.reduce((max, o) => {
+            const n = parseInt(String(o.id).replace(/\D/g, ''), 10) || 100;
+            return Math.max(max, n);
+          }, 100) + 1;
+
+        orders.unshift({
+          id: `CT-${nextNum}`,
+          customer: String(fd.get('customer') || '').trim(),
+          phone: String(fd.get('phone') || '').replace(/\D/g, ''),
+          segment: fd.get('segment'),
+          product: String(fd.get('product') || '').trim(),
+          qty,
+          costTotal,
+          total,
+          paid,
+          stage: finalStage,
+          method: fd.get('method'),
+          channel: fd.get('channel'),
+          delivery: String(fd.get('delivery') || '').trim() || 'Acordar entrega',
+          payments: paid > 0 ? [{ amount: paid, method: fd.get('method'), date: today }] : []
+        });
+      }
+
+      saveState();
+      e.target.reset();
+      closeModal('orderFormModal');
+      renderActiveView();
+    });
+
+    // Registro de abono parcial dentro del modal detalle
+    document.addEventListener('submit', (e) => {
+      if (e.target.id !== 'partialPaymentForm') return;
+      e.preventDefault();
+      const id = e.target.dataset.id;
+      const o = orders.find((item) => item.id === id);
+      if (!o) return;
+
+      const fd = new FormData(e.target);
+      const amount = parseFloat(fd.get('amount')) || 0;
+      const method = fd.get('method');
+      if (amount <= 0) return;
+
+      o.paid = Math.min(safeNum(o.total), safeNum(o.paid) + amount);
+      o.method = method;
+      if (!Array.isArray(o.payments)) o.payments = [];
+      o.payments.push({ amount, method, date: new Date().toLocaleDateString('es-VE') });
+
+      if (o.stage === 'cotizando') o.stage = 'apartado';
+      if (o.paid >= safeNum(o.total)) o.stage = 'entregar';
+
+      saveState();
+      renderActiveView();
+      openOrderDetail(id, true);
+    });
+
+    // ==========================================
+    // 6. EXPORTACIÓN, RESPALDO Y REINICIO
+    // ==========================================
+    function downloadFile(content, mimeType, filename) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    document.getElementById('btnExportCsv')?.addEventListener('click', () => {
+      const headers = ['Nota', 'Cliente', 'Telefono', 'Segmento', 'Producto', 'Costo_USD', 'Total_USD', 'Abonado_USD', 'Restante_USD', 'Metodo', 'Canal', 'Estado'];
+      const rows = orders.map((o) => [
+        o.id,
+        `"${String(o.customer || '').replace(/"/g, '""')}"`,
+        o.phone || '',
+        o.segment || '',
+        `"${String(o.product || '').replace(/"/g, '""')}"`,
+        safeNum(o.costTotal).toFixed(2),
+        safeNum(o.total).toFixed(2),
+        safeNum(o.paid).toFixed(2),
+        Math.max(safeNum(o.total) - safeNum(o.paid), 0).toFixed(2),
+        o.method || '',
+        o.channel || '',
+        o.stage || ''
+      ]);
+      const csv = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+      downloadFile(csv, 'text/csv;charset=utf-8;', `ventas_coteria_${new Date().toISOString().slice(0, 10)}.csv`);
+    });
+
+    document.getElementById('btnExportBackup')?.addEventListener('click', () => {
+      const backup = JSON.stringify({ app: 'Coteria', orders, products, settings, exportedAt: new Date().toISOString() }, null, 2);
+      downloadFile(backup, 'application/json', `respaldo_coteria_${new Date().toISOString().slice(0, 10)}.json`);
+    });
+
+    const importFileInput = document.getElementById('importFileInput');
+    document.getElementById('btnImportBackup')?.addEventListener('click', () => importFileInput?.click());
+
+    importFileInput?.addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          const data = JSON.parse(ev.target.result);
+          if (!Array.isArray(data.orders) || !Array.isArray(data.products)) {
+            alert('El archivo JSON no tiene un formato válido de respaldo de Coteria.');
+            return;
+          }
+          if (!confirm(`Se cargarán ${data.orders.length} pedidos y ${data.products.length} productos, reemplazando los actuales. ¿Continuar?`)) {
+            return;
+          }
+          orders = data.orders;
+          products = data.products;
+          if (data.settings) {
+            settings = {
+              exchangeRate: safeNum(data.settings.exchangeRate),
+              copRate: safeNum(data.settings.copRate),
+              monthlyGoal: safeNum(data.settings.monthlyGoal),
+              activeCurrency: CURRENCIES.includes(data.settings.activeCurrency) ? data.settings.activeCurrency : 'USD'
+            };
+            if (rateInput) rateInput.value = settings.exchangeRate || '';
+            if (copRateInput) copRateInput.value = settings.copRate || '';
+            if (monthlyGoalInput) monthlyGoalInput.value = settings.monthlyGoal || '';
+            if (mobileGoalInput) mobileGoalInput.value = settings.monthlyGoal || '';
+            updateCurrencyButtonLabel();
+          }
+          selectedCustomerName = orders[0]?.customer || '';
+          saveState();
+          renderActiveView();
+          alert('Respaldo de Coteria restaurado correctamente.');
+        } catch {
+          alert('No se pudo leer el archivo JSON. Verifica que no esté dañado.');
+        } finally {
+          importFileInput.value = '';
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    document.getElementById('btnResetSystem')?.addEventListener('click', () => {
+      if (!confirm('¿Deseas borrar TODOS los pedidos, productos, tasas y meta de Coteria para empezar desde cero?')) return;
+      if (!confirm('Esta acción no se puede deshacer si no has descargado un respaldo. ¿Confirmar reinicio total?')) return;
+
+      orders = [];
+      products = [];
+      settings = { exchangeRate: 0, copRate: 0, monthlyGoal: 0, activeCurrency: 'USD' };
+      selectedCustomerName = '';
+      if (rateInput) rateInput.value = '';
+      if (copRateInput) copRateInput.value = '';
+      if (monthlyGoalInput) monthlyGoalInput.value = '';
+      if (mobileGoalInput) mobileGoalInput.value = '';
+      updateCurrencyButtonLabel();
+      try {
+        localStorage.removeItem(STORAGE_KEYS.orders);
+        localStorage.removeItem(STORAGE_KEYS.products);
+        localStorage.removeItem(STORAGE_KEYS.settings);
+      } catch {
+        // Ignorar
+      }
+      renderActiveView();
+    });
+
+    // ==========================================
+    // 7. MODO PWA (SERVICE WORKER, OFFLINE E INSTALACIÓN)
+    // ==========================================
+    const offlineBadge = document.getElementById('offlineBadge');
+    const updateNetworkStatus = () => {
+      if (offlineBadge) offlineBadge.hidden = navigator.onLine;
+    };
+    window.addEventListener('online', updateNetworkStatus);
+    window.addEventListener('offline', updateNetworkStatus);
+    updateNetworkStatus();
+
+    let deferredInstallPrompt = null;
+    const btnInstallPwa = document.getElementById('btnInstallPwa');
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      if (btnInstallPwa) btnInstallPwa.hidden = false;
+    });
+
+    btnInstallPwa?.addEventListener('click', async () => {
+      if (!deferredInstallPrompt) return;
+      deferredInstallPrompt.prompt();
+      await deferredInstallPrompt.userChoice;
+      deferredInstallPrompt = null;
+      btnInstallPwa.hidden = true;
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      if (btnInstallPwa) btnInstallPwa.hidden = true;
+    });
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('tab')) switchTab(params.get('tab'));
+    if (params.get('action') === 'new-order') openCreateOrderModal();
+
+    if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {
+        // Silenciar si se abre en entorno sin soporte SW
+      });
+    }
+
+    renderActiveView();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initCoteriaApp);
+  } else {
+    initCoteriaApp();
+  }
+})();
