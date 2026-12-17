@@ -42,7 +42,7 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- Barra Lateral Compacta -->
+    <!-- Barra Lateral Compacta (solo escritorio) -->
     <aside class="side-rail" aria-label="Accesos rápidos">
       <button type="button" class="rail-btn active" data-tab="overview" title="Resumen">⌂</button>
       <button type="button" class="rail-btn" data-tab="pipeline" title="Pedidos">☷</button>
@@ -63,6 +63,12 @@
           <span class="brand-logo">C</span>
           <span class="brand-name">Coteria <small>VE</small></span>
           <span id="offlineBadge" class="badge badge-ochre" hidden>Sin conexión</span>
+        </div>
+
+        <!-- Solo visible en móvil (≤ 920px) -->
+        <div class="mobile-header-actions">
+          <button type="button" class="mobile-icon-btn" data-action="open-theme-picker" title="Paletas de colores">◐</button>
+          <button type="button" class="mobile-icon-btn" data-action="open-mobile-settings" title="Ajustes y tasas">⚙</button>
         </div>
 
         <nav class="nav-pills" id="navPills" aria-label="Navegación principal">
@@ -96,6 +102,51 @@
 
       <!-- VISTA 1: RESUMEN (OVERVIEW) -->
       <section class="view-section active" id="view-overview">
+        <!-- Vista Resumen Móvil (oculta en PC) -->
+        <div class="mobile-overview-only" id="mobileOverviewContainer">
+          <div class="mobile-rate-pill">
+            <span id="mobileRateText">⇄ Tasa: Bs. 0.00 · COP 0</span>
+            <button type="button" id="mobileCurrencyChip" class="mobile-currency-chip">$ USD</button>
+          </div>
+
+          <div class="mobile-greeting">
+            <h2>¡Hola! Así va tu negocio</h2>
+            <p class="subtitle">Resumen de hoy</p>
+          </div>
+
+          <div class="mobile-hero-card" id="mobileHeroCard">
+            <div class="mobile-hero-label">Ventas Totales Activas</div>
+            <div class="mobile-hero-val" id="mobileHeroSales">$0.00</div>
+            <div class="mobile-hero-goal">
+              <div class="mobile-hero-goal-text" id="mobileHeroGoalText">Meta mensual: 0% completado ($0)</div>
+              <div class="mobile-hero-track">
+                <div class="mobile-hero-fill" id="mobileHeroGoalFill" style="width:0%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mobile-kpi-pair">
+            <div class="mobile-kpi-box">
+              <div class="mobile-kpi-head">
+                <span>Cobrado en caja</span>
+                <span class="mobile-dot ok">✓</span>
+              </div>
+              <strong id="mobileKpiCollected">$0.00</strong>
+            </div>
+            <div class="mobile-kpi-box">
+              <div class="mobile-kpi-head">
+                <span>Por cobrar</span>
+                <span class="mobile-dot warn">●</span>
+              </div>
+              <strong id="mobileKpiPending">$0.00</strong>
+            </div>
+          </div>
+
+          <div class="mobile-section-title">Pedidos por atender</div>
+          <div class="mobile-orders-list" id="mobileOrdersList"></div>
+        </div>
+
+        <!-- Vista Resumen Escritorio (oculta en móvil) -->
         <div class="view-header">
           <div>
             <h1>Resumen del Negocio</h1>
@@ -195,7 +246,6 @@
           </div>
         </div>
 
-        <!-- Zonas de cierre rápido -->
         <div class="drop-zones-grid">
           <div class="drop-zone won" data-stage="entregado">
             <div>
@@ -340,6 +390,33 @@
         </div>
       </section>
     </div>
+
+    <!-- Botón flotante + (solo móvil) -->
+    <button type="button" class="mobile-fab" data-action="open-new-order" aria-label="Nuevo Pedido">+</button>
+
+    <!-- Barra inferior oscura (solo móvil) -->
+    <nav class="mobile-bottom-nav" aria-label="Navegación móvil">
+      <button type="button" class="mnav-btn active" data-tab="overview">
+        <span class="mnav-ico">⌂</span>
+        <span>Inicio</span>
+      </button>
+      <button type="button" class="mnav-btn" data-tab="pipeline">
+        <span class="mnav-ico">☷</span>
+        <span>Pedidos</span>
+      </button>
+      <button type="button" class="mnav-btn" data-tab="inventory">
+        <span class="mnav-ico">◫</span>
+        <span>Catálogo</span>
+      </button>
+      <button type="button" class="mnav-btn" data-tab="customers">
+        <span class="mnav-ico">☺</span>
+        <span>Clientes</span>
+      </button>
+      <button type="button" class="mnav-btn" data-tab="finance">
+        <span class="mnav-ico">$</span>
+        <span>Caja</span>
+      </button>
+    </nav>
   </div>
 
   <!-- MODAL: CREAR / EDITAR PEDIDO -->
@@ -483,6 +560,40 @@
         <button type="button" class="icon-close" data-close="themeModal" aria-label="Cerrar">✕</button>
       </div>
       <div class="theme-list" id="themeOptionsList"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: AJUSTES MÓVILES (TASAS, META Y RESPALDOS) -->
+  <div class="modal-backdrop" id="mobileSettingsModal" role="dialog" aria-modal="true" aria-labelledby="mobileSettingsTitle">
+    <div class="modal-box">
+      <div class="modal-head">
+        <div>
+          <h3 id="mobileSettingsTitle">Ajustes y Tasas</h3>
+          <p class="subtitle">Configura tus tasas de cambio, meta mensual y respaldos</p>
+        </div>
+        <button type="button" class="icon-close" data-close="mobileSettingsModal" aria-label="Cerrar">✕</button>
+      </div>
+      <form id="mobileSettingsForm" class="form-grid">
+        <label>Tasa Bs / $
+          <input type="number" step="0.01" min="0" name="exchangeRate" id="mRateInput" placeholder="0.00" />
+        </label>
+        <label>Tasa COP / $
+          <input type="number" step="1" min="0" name="copRate" id="mCopRateInput" placeholder="0" />
+        </label>
+        <label class="full">Meta Mensual ($)
+          <input type="number" step="50" min="0" name="monthlyGoal" id="mGoalInput" placeholder="0" />
+        </label>
+        <div class="form-actions full">
+          <button type="button" class="btn-secondary" data-close="mobileSettingsModal">Cerrar</button>
+          <button type="submit" class="btn-primary">Guardar Ajustes</button>
+        </div>
+      </form>
+      <hr style="border:none; border-top:1px solid var(--border-subtle); margin:16px 0;" />
+      <div style="display:flex; flex-wrap:wrap; gap:8px;">
+        <button type="button" class="btn-secondary-sm" data-action="trigger-export">↓ Descargar Respaldo</button>
+        <button type="button" class="btn-secondary-sm" data-action="trigger-import">↑ Restaurar Respaldo</button>
+        <button type="button" class="btn-danger-sm" data-action="trigger-reset">Reiniciar Sistema</button>
+      </div>
     </div>
   </div>
 
