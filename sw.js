@@ -1,10 +1,11 @@
-const CACHE_NAME = 'coteria-pwa-v2';
+const CACHE_NAME = 'coteria-pwa-v3';
 
 const CORE_ASSETS = [
   './',
   './index.html',
   './style.css',
   './script.js',
+  './firebase-sync.js',
   './manifest.json'
 ];
 
@@ -84,7 +85,7 @@ self.addEventListener('message', (event) => {
 });
 
 // Estrategia híbrida:
-// - Network-First para HTML, CSS y JS (evita pantallas sin estilos o desincronizadas)
+// - Network-First para HTML, CSS, JS y JSON
 // - Stale-While-Revalidate para imágenes, iconos y resto de recursos
 self.addEventListener('fetch', (event) => {
   const { request } = event;
