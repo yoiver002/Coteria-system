@@ -17,55 +17,110 @@
         id: 'warm-tech',
         name: 'Warm-Tech Original',
         desc: 'Crema #F5F4EE · Carbón · Bosque · Ocre · Terracota',
-        swatches: ['#F5F4EE', '#FFFFFF', '#171715', '#1D4A37', '#D1982D', '#B54326'],
-        themeColor: '#F5F4EE'
+        themeColor: '#171715',
+        swatches: ['#F5F4EE', '#FFFFFF', '#171715', '#1D4A37', '#D1982D', '#B54326']
       },
       {
         id: 'fintech',
         name: 'Fintech Azul Cobalto & Pizarra',
         desc: 'Pizarra #F1F5F9 · Marino · Cobalto · Verde Azulado · Ámbar',
-        swatches: ['#F1F5F9', '#FFFFFF', '#0F172A', '#2563EB', '#0D9488', '#F59E0B'],
-        themeColor: '#F1F5F9'
+        themeColor: '#0F172A',
+        swatches: ['#F1F5F9', '#FFFFFF', '#0F172A', '#2563EB', '#0D9488', '#F59E0B']
       },
       {
         id: 'obsidian',
         name: 'Modo Oscuro Obsidiana & Menta',
         desc: 'Obsidiana #0B0F17 · Tarjetas #141B29 · Menta · Cian · Coral',
-        swatches: ['#0B0F17', '#141B29', '#10B981', '#06B6D4', '#F43F5E'],
-        themeColor: '#0B0F17'
+        themeColor: '#0B0F17',
+        swatches: ['#0B0F17', '#141B29', '#10B981', '#06B6D4', '#F43F5E']
       },
       {
         id: 'lavender',
         name: 'Lavanda Suave & Ciruela Editorial',
         desc: 'Lavanda #F6F4FA · Ciruela · Violeta · Salvia · Coral',
-        swatches: ['#F6F4FA', '#FFFFFF', '#1E192B', '#6D28D9', '#15803D', '#EA580C'],
-        themeColor: '#F6F4FA'
+        themeColor: '#1E192B',
+        swatches: ['#F6F4FA', '#FFFFFF', '#1E192B', '#6D28D9', '#15803D', '#EA580C']
       },
       {
         id: 'espresso',
         name: 'Arena & Espresso Minimalista',
         desc: 'Arena #EFECE6 · Marfil · Espresso · Bronce · Oliva',
-        swatches: ['#EFECE6', '#FAF9F6', '#231F1D', '#B45309', '#4D7C0F'],
-        themeColor: '#EFECE6'
+        themeColor: '#231F1D',
+        swatches: ['#EFECE6', '#FAF9F6', '#231F1D', '#B45309', '#4D7C0F']
       }
     ];
 
     const CURRENCIES = ['USD', 'BS', 'COP'];
     const STAGES = ['cotizando', 'apartado', 'entregar'];
+    const ALL_STAGES = ['cotizando', 'apartado', 'entregar', 'entregado', 'cancelado'];
     const REDUCED_MOTION = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const MOBILE_QUERY = window.matchMedia('(max-width: 920px)');
+    const rafRegistry = new WeakMap();
 
     function safeNum(val, fallback = 0) {
       const n = Number(val);
       return Number.isFinite(n) ? n : fallback;
     }
 
-    function loadArray(key) {
+    function debounce(fn, delay = 140) {
+      let timer = null;
+      return (...args) => {
+        clearTimeout(timer);
+        timer = setTimeout(() => fn(...args), delay);
+      };
+    }
+
+    function normalizeOrder(raw, index = 0) {
+      if (!raw || typeof raw !== 'object') return null;
+      const total = Math.max(safeNum(raw.total), 0);
+      const paid = Math.min(Math.max(safeNum(raw.paid), 0), total);
+      const stage = ALL_STAGES.includes(raw.stage) ? raw.stage : 'cotizando';
+      const payments = Array.isArray(raw.payments)
+        ? raw.payments
+            .filter((p) => p && typeof p === 'object' && safeNum(p.amount) > 0)
+            .map((p) => ({
+              amount: safeNum(p.amount),
+              method: String(p.method || 'Pago Móvil'),
+              date: String(p.date || '')
+            }))
+        : [];
+
+      return {
+        id: String(raw.id || `CT-${101 + index}`),
+        customer: String(raw.customer || 'Cliente').trim() || 'Cliente',
+        phone: String(raw.phone || '').replace(/\D/g, ''),
+        segment: String(raw.segment || 'Detal'),
+        product: String(raw.product || 'Producto').trim() || 'Producto',
+        qty: Math.max(parseInt(raw.qty, 10) || 1, 1),
+        costTotal: Math.max(safeNum(raw.costTotal), 0),
+        total,
+        paid,
+        stage,
+        method: String(raw.method || 'Pago Móvil'),
+        channel: String(raw.channel || 'WhatsApp'),
+        delivery: String(raw.delivery || 'Acordar entrega').trim() || 'Acordar entrega',
+        payments
+      };
+    }
+
+    function normalizeProduct(raw, index = 0) {
+      if (!raw || typeof raw !== 'object') return null;
+      return {
+        id: String(raw.id || `PR-${1000 + index}`),
+        name: String(raw.name || 'Producto').trim() || 'Producto',
+        category: String(raw.category || 'General').trim() || 'General',
+        stock: Math.max(parseInt(raw.stock, 10) || 0, 0),
+        cost: Math.max(safeNum(raw.cost), 0),
+        price: Math.max(safeNum(raw.price), 0)
+      };
+    }
+
+    function loadArray(key, normalizer) {
       try {
         const raw = localStorage.getItem(key);
         if (!raw) return [];
         const parsed = JSON.parse(raw);
-        return Array.isArray(parsed) ? parsed : [];
+        if (!Array.isArray(parsed)) return [];
+        return parsed.map((item, idx) => normalizer(item, idx)).filter(Boolean);
       } catch {
         return [];
       }
@@ -82,14 +137,14 @@
       }
     }
 
-    let orders = loadArray(STORAGE_KEYS.orders);
-    let products = loadArray(STORAGE_KEYS.products);
+    let orders = loadArray(STORAGE_KEYS.orders, normalizeOrder);
+    let products = loadArray(STORAGE_KEYS.products, normalizeProduct);
     const savedSettings = loadObject(STORAGE_KEYS.settings);
 
     let settings = {
-      exchangeRate: safeNum(savedSettings.exchangeRate),
-      copRate: safeNum(savedSettings.copRate),
-      monthlyGoal: safeNum(savedSettings.monthlyGoal),
+      exchangeRate: Math.max(safeNum(savedSettings.exchangeRate), 0),
+      copRate: Math.max(safeNum(savedSettings.copRate), 0),
+      monthlyGoal: Math.max(safeNum(savedSettings.monthlyGoal), 0),
       activeCurrency: CURRENCIES.includes(savedSettings.activeCurrency) ? savedSettings.activeCurrency : 'USD'
     };
 
@@ -101,23 +156,22 @@
     }
 
     let activeTab = 'overview';
-    let activeMobileStage = 'cotizando';
     let selectedCustomerName = orders[0]?.customer || '';
     let customerSegmentFilter = 'all';
     let draggedOrderId = null;
 
     function applyTheme(themeId) {
-      const themeObj = THEMES.find((t) => t.id === themeId) || THEMES[0];
-      currentTheme = themeObj.id;
-      if (themeObj.id === 'warm-tech') {
+      const found = THEMES.find((t) => t.id === themeId) || THEMES[0];
+      currentTheme = found.id;
+      if (found.id === 'warm-tech') {
         document.documentElement.removeAttribute('data-theme');
       } else {
-        document.documentElement.setAttribute('data-theme', themeObj.id);
+        document.documentElement.setAttribute('data-theme', found.id);
       }
-      const metaTheme = document.getElementById('metaThemeColor');
-      if (metaTheme) metaTheme.setAttribute('content', themeObj.themeColor);
+      const meta = document.getElementById('metaThemeColor');
+      if (meta) meta.setAttribute('content', found.themeColor);
       try {
-        localStorage.setItem(STORAGE_KEYS.theme, themeObj.id);
+        localStorage.setItem(STORAGE_KEYS.theme, found.id);
       } catch {
         // Ignorar si storage está bloqueado
       }
@@ -174,6 +228,9 @@
     function animateNumbers(rootEl) {
       if (!rootEl || REDUCED_MOTION.matches) return;
       rootEl.querySelectorAll('[data-usd]').forEach((el) => {
+        const prevRaf = rafRegistry.get(el);
+        if (prevRaf) cancelAnimationFrame(prevRaf);
+
         const usd = safeNum(el.dataset.usd);
         const mult =
           settings.activeCurrency === 'BS'
@@ -187,14 +244,18 @@
           return;
         }
         const startTime = performance.now();
-        const duration = 260;
+        const duration = 240;
         const tick = (now) => {
           const progress = Math.min((now - startTime) / duration, 1);
           const eased = 1 - Math.pow(1 - progress, 3);
           el.textContent = formatMoney(usd * eased);
-          if (progress < 1) requestAnimationFrame(tick);
+          if (progress < 1) {
+            rafRegistry.set(el, requestAnimationFrame(tick));
+          } else {
+            rafRegistry.delete(el);
+          }
         };
-        requestAnimationFrame(tick);
+        rafRegistry.set(el, requestAnimationFrame(tick));
       });
     }
 
@@ -222,68 +283,30 @@
       const totalCollected = validOrders.reduce((acc, o) => acc + safeNum(o.paid), 0);
       const totalPending = Math.max(totalSales - totalCollected, 0);
 
-      const goal = safeNum(settings.monthlyGoal);
-      const pctGoal = goal > 0 ? Math.min(Math.round((totalSales / goal) * 100), 100) : 0;
-
       const kpiContainer = document.getElementById('overviewKpis');
       if (kpiContainer) {
-        if (MOBILE_QUERY.matches) {
-          kpiContainer.className = 'mobile-overview-summary';
-          kpiContainer.innerHTML = `
-            <div class="mobile-hero-card">
-              <div class="mobile-hero-label">Ventas Totales Activas</div>
-              <div class="mobile-hero-amount" data-usd="${totalSales}">${formatMoney(totalSales)}</div>
-              <div class="mobile-goal-meta">
-                <span>${goal > 0 ? `Meta mensual: ${pctGoal}% completado` : `${validOrders.length} pedidos activos`}</span>
-                <span>${goal > 0 ? formatMoney(goal) : ''}</span>
-              </div>
-              <div class="mobile-goal-track">
-                <div class="mobile-goal-fill" style="width:${goal > 0 ? pctGoal : validOrders.length > 0 ? 100 : 0}%"></div>
-              </div>
-            </div>
-
-            <div class="mobile-two-boxes">
-              <div class="mobile-stat-box">
-                <div class="mobile-stat-head">
-                  <span>Cobrado en caja</span>
-                  <span class="status-dot green"></span>
-                </div>
-                <div class="mobile-stat-val" data-usd="${totalCollected}">${formatMoney(totalCollected)}</div>
-              </div>
-              <div class="mobile-stat-box">
-                <div class="mobile-stat-head">
-                  <span>Por cobrar</span>
-                  <span class="status-dot amber"></span>
-                </div>
-                <div class="mobile-stat-val" data-usd="${totalPending}">${formatMoney(totalPending)}</div>
-              </div>
-            </div>
-          `;
-        } else {
-          kpiContainer.className = 'kpi-grid';
-          kpiContainer.innerHTML = `
-            <div class="kpi-card">
-              <div class="kpi-label">Ventas Totales Activas</div>
-              <div class="kpi-val" data-usd="${totalSales}">${formatMoney(totalSales)}</div>
-              <span class="badge badge-forest">${validOrders.length} pedidos válidos</span>
-            </div>
-            <div class="kpi-card">
-              <div class="kpi-label">Ganancia Neta Real</div>
-              <div class="kpi-val" data-usd="${netProfit}">${formatMoney(netProfit)}</div>
-              <span class="badge badge-forest">Descontando costos de mercancía</span>
-            </div>
-            <div class="kpi-card">
-              <div class="kpi-label">Cobrado en Caja</div>
-              <div class="kpi-val" data-usd="${totalCollected}">${formatMoney(totalCollected)}</div>
-              <span class="badge badge-dark">Dinero ya recibido</span>
-            </div>
-            <div class="kpi-card">
-              <div class="kpi-label">Por Cobrar (Abonos)</div>
-              <div class="kpi-val" data-usd="${totalPending}">${formatMoney(totalPending)}</div>
-              <span class="badge badge-terracotta">Saldos pendientes</span>
-            </div>
-          `;
-        }
+        kpiContainer.innerHTML = `
+          <div class="kpi-card" style="--stagger:0">
+            <div class="kpi-label">Ventas Totales Activas</div>
+            <div class="kpi-val" data-usd="${totalSales}">${formatMoney(totalSales)}</div>
+            <span class="badge badge-forest">${validOrders.length} pedidos válidos</span>
+          </div>
+          <div class="kpi-card" style="--stagger:1">
+            <div class="kpi-label">Ganancia Neta Real</div>
+            <div class="kpi-val" data-usd="${netProfit}">${formatMoney(netProfit)}</div>
+            <span class="badge badge-forest">Descontando costos de mercancía</span>
+          </div>
+          <div class="kpi-card" style="--stagger:2">
+            <div class="kpi-label">Cobrado en Caja</div>
+            <div class="kpi-val" data-usd="${totalCollected}">${formatMoney(totalCollected)}</div>
+            <span class="badge badge-dark">Dinero ya recibido</span>
+          </div>
+          <div class="kpi-card" style="--stagger:3">
+            <div class="kpi-label">Por Cobrar (Abonos)</div>
+            <div class="kpi-val" data-usd="${totalPending}">${formatMoney(totalPending)}</div>
+            <span class="badge badge-terracotta">Saldos pendientes</span>
+          </div>
+        `;
         animateNumbers(kpiContainer);
       }
 
@@ -310,6 +333,9 @@
           })
           .join('');
       }
+
+      const goal = safeNum(settings.monthlyGoal);
+      const pctGoal = goal > 0 ? Math.min(Math.round((totalSales / goal) * 100), 100) : 0;
 
       const quotaPercentEl = document.getElementById('quotaPercent');
       const quotaCircleEl = document.getElementById('quotaCircle');
@@ -341,60 +367,32 @@
       const urgent = orders.filter((o) => o && o.stage !== 'cancelado');
       const hotDealsEl = document.getElementById('hotDealsGrid');
       if (hotDealsEl) {
-        if (!urgent.length) {
-          hotDealsEl.innerHTML = `
+        hotDealsEl.innerHTML = urgent.length
+          ? urgent
+              .map((o) => {
+                const pending = Math.max(safeNum(o.total) - safeNum(o.paid), 0);
+                const isClosed = o.stage === 'entregado';
+                return `
+                  <div class="deal-highlight ${isClosed ? 'is-closed' : ''}" data-action="detail-order" data-id="${escapeHtml(o.id)}">
+                    <div class="top-meta">
+                      <span>${escapeHtml(o.id)} · ${escapeHtml(String(o.stage).toUpperCase())}</span>
+                      <span>${escapeHtml(o.method)}</span>
+                    </div>
+                    <h4>${escapeHtml(o.product)}</h4>
+                    <div style="font-size:13px; opacity:0.9">${escapeHtml(o.customer)} · ${escapeHtml(o.delivery)}</div>
+                    <div class="amount">${formatMoney(o.total)}</div>
+                    <div style="font-size:11px; margin-top:4px; opacity:0.95">
+                      ${isClosed ? 'Entregado y cerrado ✓' : pending > 0 ? `Falta cobrar: ${formatMoney(pending)}` : 'Pagado completo ✓'}
+                    </div>
+                  </div>
+                `;
+              })
+              .join('')
+          : `
             <div class="empty-box">
-              Aún no tienes pedidos en curso en Coteria. Usa <strong>+ Producto</strong> para cargar tu catálogo y <strong>+</strong> para registrar tu primera venta.
+              Aún no tienes pedidos en curso en Coteria. Usa <strong>+ Producto</strong> para cargar tu catálogo y <strong>+ Nuevo Pedido</strong> para registrar tu primera venta.
             </div>
           `;
-        } else if (MOBILE_QUERY.matches) {
-          hotDealsEl.innerHTML = urgent
-            .map((o) => {
-              const pending = Math.max(safeNum(o.total) - safeNum(o.paid), 0);
-              const isClosed = o.stage === 'entregado';
-              const waText = encodeURIComponent(`Hola ${o.customer}, te escribo de Coteria respecto a tu pedido: ${o.product}.`);
-              return `
-                <div class="mobile-order-card ${isClosed ? 'is-closed' : pending > 0 ? 'has-debt' : ''}" data-action="detail-order" data-id="${escapeHtml(o.id)}">
-                  <div>
-                    <div class="m-order-customer">${escapeHtml(o.customer)}</div>
-                    <div class="m-order-desc">${escapeHtml(o.product)} · ${escapeHtml(o.delivery)}</div>
-                  </div>
-                  <div class="m-order-right">
-                    <div class="m-order-total">${formatMoney(o.total)}</div>
-                    <div class="m-order-status ${isClosed ? 'done' : pending > 0 ? 'debt' : 'done'}">
-                      ${isClosed ? 'Entregado ✓' : pending > 0 ? `Falta ${formatMoney(pending)}` : 'Pagado ✓'}
-                    </div>
-                    <div class="m-order-quick-actions">
-                      ${o.phone ? `<a href="https://wa.me/${encodeURIComponent(o.phone)}?text=${waText}" target="_blank" rel="noopener noreferrer" class="m-mini-icon" title="WhatsApp" onclick="event.stopPropagation()">💬</a>` : ''}
-                      <button type="button" class="m-mini-icon" data-action="edit-order" data-id="${escapeHtml(o.id)}" title="Editar">✎</button>
-                    </div>
-                  </div>
-                </div>
-              `;
-            })
-            .join('');
-        } else {
-          hotDealsEl.innerHTML = urgent
-            .map((o) => {
-              const pending = Math.max(safeNum(o.total) - safeNum(o.paid), 0);
-              const isClosed = o.stage === 'entregado';
-              return `
-                <div class="deal-highlight ${isClosed ? 'is-closed' : ''}" data-action="detail-order" data-id="${escapeHtml(o.id)}">
-                  <div class="top-meta">
-                    <span>${escapeHtml(o.id)} · ${escapeHtml(String(o.stage).toUpperCase())}</span>
-                    <span>${escapeHtml(o.method)}</span>
-                  </div>
-                  <h4>${escapeHtml(o.product)}</h4>
-                  <div style="font-size:13px; opacity:0.9">${escapeHtml(o.customer)} · ${escapeHtml(o.delivery)}</div>
-                  <div class="amount">${formatMoney(o.total)}</div>
-                  <div style="font-size:11px; margin-top:4px; opacity:0.95">
-                    ${isClosed ? 'Entregado y cerrado ✓' : pending > 0 ? `Falta cobrar: ${formatMoney(pending)}` : 'Pagado completo ✓'}
-                  </div>
-                </div>
-              `;
-            })
-            .join('');
-        }
       }
     }
 
@@ -410,17 +408,16 @@
               String(o.product || '').toLowerCase().includes(query))
         );
         const countEl = document.getElementById(`count-${stage}`);
-        const mCountEl = document.getElementById(`m-count-${stage}`);
         const colEl = document.getElementById(`col-${stage}`);
         if (countEl) countEl.textContent = list.length;
-        if (mCountEl) mCountEl.textContent = list.length;
         if (colEl) {
           colEl.innerHTML =
             list
               .map((o) => {
                 const pending = Math.max(safeNum(o.total) - safeNum(o.paid), 0);
+                const stageClass = `stage-${escapeHtml(o.stage)}`;
                 return `
-                  <div class="k-card" draggable="true" data-drag-id="${escapeHtml(o.id)}" data-action="detail-order" data-id="${escapeHtml(o.id)}">
+                  <div class="k-card ${stageClass}" draggable="true" data-drag-id="${escapeHtml(o.id)}" data-action="detail-order" data-id="${escapeHtml(o.id)}">
                     <div class="k-card-title">${escapeHtml(o.product)}</div>
                     <div class="k-card-sub">${escapeHtml(o.customer)} · ${escapeHtml(o.delivery)}</div>
                     <div style="margin-top:8px;">
@@ -445,10 +442,6 @@
         }
       });
 
-      document.querySelectorAll('.kanban-col').forEach((col) => {
-        col.classList.toggle('active-mobile-col', col.dataset.stage === activeMobileStage);
-      });
-
       const wonCount = orders.filter((o) => o.stage === 'entregado').length;
       const lostCount = orders.filter((o) => o.stage === 'cancelado').length;
       const wonEl = document.getElementById('count-entregado-text');
@@ -465,17 +458,17 @@
       const kpiContainer = document.getElementById('inventoryKpis');
       if (kpiContainer) {
         kpiContainer.innerHTML = `
-          <div class="kpi-card">
+          <div class="kpi-card" style="--stagger:0">
             <div class="kpi-label">Unidades en Stock</div>
             <div class="kpi-val">${totalUnits} unds</div>
             <span class="badge badge-dark">${products.length} referencias</span>
           </div>
-          <div class="kpi-card">
+          <div class="kpi-card" style="--stagger:1">
             <div class="kpi-label">Capital Invertido en Stock</div>
             <div class="kpi-val" data-usd="${capitalCost}">${formatMoney(capitalCost)}</div>
             <span class="badge badge-ochre">Costo de mercancía</span>
           </div>
-          <div class="kpi-card">
+          <div class="kpi-card" style="--stagger:2">
             <div class="kpi-label">Venta Proyectada del Stock</div>
             <div class="kpi-val" data-usd="${potentialRevenue}">${formatMoney(potentialRevenue)}</div>
             <span class="badge badge-forest">Ganancia potencial: ${formatMoney(potentialRevenue - capitalCost)}</span>
@@ -492,12 +485,12 @@
                 const margin = safeNum(p.price) - safeNum(p.cost);
                 return `
                   <tr>
-                    <td data-label="Producto"><strong>${escapeHtml(p.name)}</strong></td>
-                    <td data-label="Categoría"><span class="badge badge-dark">${escapeHtml(p.category || 'General')}</span></td>
-                    <td data-label="Costo">${formatMoney(p.cost)}</td>
-                    <td data-label="Precio Venta"><strong>${formatMoney(p.price)}</strong></td>
-                    <td data-label="Ganancia"><span class="badge badge-forest">+${formatMoney(margin)}</span></td>
-                    <td data-label="Stock">
+                    <td><strong>${escapeHtml(p.name)}</strong></td>
+                    <td><span class="badge badge-dark">${escapeHtml(p.category)}</span></td>
+                    <td>${formatMoney(p.cost)}</td>
+                    <td><strong>${formatMoney(p.price)}</strong></td>
+                    <td><span class="badge badge-forest">+${formatMoney(margin)}</span></td>
+                    <td>
                       <span class="badge ${safeNum(p.stock) <= 3 ? 'badge-terracotta' : 'badge-forest'}">
                         ${safeNum(p.stock)} disp.
                       </span>
@@ -506,7 +499,7 @@
                       <button type="button" class="mini-move-btn" data-action="stock-delta" data-delta="1" data-id="${escapeHtml(p.id)}">+1</button>
                       <button type="button" class="mini-move-btn" data-action="stock-delta" data-delta="-1" data-id="${escapeHtml(p.id)}">-1</button>
                       <button type="button" class="mini-move-btn" data-action="edit-product" data-id="${escapeHtml(p.id)}">Editar</button>
-                      <button type="button" class="mini-move-btn danger" data-action="delete-product" data-id="${escapeHtml(p.id)}">✕</button>
+                      <button type="button" class="mini-move-btn danger" data-action="delete-product" data-id="${escapeHtml(p.id)}">Eliminar</button>
                     </td>
                   </tr>
                 `;
@@ -515,7 +508,7 @@
           : `
             <tr>
               <td colspan="7" style="text-align:center; padding:24px; color:var(--text-secondary);">
-                Tu inventario en Coteria está vacío. Pulsa <strong>+ Agregar Producto</strong> para cargar tu mercancía.
+                Tu inventario en Coteria está vacío. Pulsa <strong>+ Agregar Producto</strong> para cargar tu mercancía con costo y precio real.
               </td>
             </tr>
           `;
@@ -622,17 +615,17 @@
       const kpiContainer = document.getElementById('financeKpis');
       if (kpiContainer) {
         kpiContainer.innerHTML = `
-          <div class="kpi-card">
+          <div class="kpi-card" style="--stagger:0">
             <div class="kpi-label">Recaudado Total</div>
             <div class="kpi-val" data-usd="${totalPaid}">${formatMoney(totalPaid)}</div>
             <span class="badge badge-forest">Confirmado en caja</span>
           </div>
-          <div class="kpi-card">
+          <div class="kpi-card" style="--stagger:1">
             <div class="kpi-label">Cuentas por Cobrar</div>
             <div class="kpi-val" data-usd="${totalDue}">${formatMoney(totalDue)}</div>
             <span class="badge badge-terracotta">Saldos pendientes</span>
           </div>
-          <div class="kpi-card">
+          <div class="kpi-card" style="--stagger:2">
             <div class="kpi-label">Tasa Activa (${settings.activeCurrency === 'COP' ? 'COP/$' : 'Bs/$'})</div>
             <div class="kpi-val">${rateLabel}</div>
             <span class="badge badge-dark">Conversión en vivo</span>
@@ -657,20 +650,20 @@
                 const isCanceled = o.stage === 'cancelado';
                 return `
                   <tr>
-                    <td data-label="Nota"><strong>${escapeHtml(o.id)}</strong></td>
-                    <td data-label="Cliente">${escapeHtml(o.customer)}</td>
-                    <td data-label="Producto">${escapeHtml(o.product)}</td>
-                    <td data-label="Método">${escapeHtml(o.method)}</td>
-                    <td data-label="Total">${formatMoney(o.total)}</td>
-                    <td data-label="Abonado">${formatMoney(o.paid)}</td>
-                    <td data-label="Restante"><strong>${formatMoney(rest)}</strong></td>
-                    <td data-label="Estado">
+                    <td><strong>${escapeHtml(o.id)}</strong></td>
+                    <td>${escapeHtml(o.customer)}</td>
+                    <td>${escapeHtml(o.product)}</td>
+                    <td>${escapeHtml(o.method)}</td>
+                    <td>${formatMoney(o.total)}</td>
+                    <td>${formatMoney(o.paid)}</td>
+                    <td><strong>${formatMoney(rest)}</strong></td>
+                    <td>
                       <span class="badge ${isCanceled ? 'badge-terracotta' : rest <= 0 ? 'badge-forest' : 'badge-ochre'}">
                         ${isCanceled ? 'Cancelado' : rest <= 0 ? 'Pagado' : 'Abonado'}
                       </span>
                     </td>
                     <td>
-                      <button type="button" class="mini-move-btn" data-action="detail-order" data-id="${escapeHtml(o.id)}">Abonar</button>
+                      <button type="button" class="mini-move-btn" data-action="detail-order" data-id="${escapeHtml(o.id)}">Abonar / Nota</button>
                       <button type="button" class="mini-move-btn" data-action="edit-order" data-id="${escapeHtml(o.id)}">Editar</button>
                       <button type="button" class="mini-move-btn danger" data-action="delete-order" data-id="${escapeHtml(o.id)}">✕</button>
                     </td>
@@ -699,12 +692,12 @@
       const kpiContainer = document.getElementById('growthKpis');
       if (kpiContainer) {
         kpiContainer.innerHTML = `
-          <div class="kpi-card">
+          <div class="kpi-card" style="--stagger:0">
             <div class="kpi-label">Ticket Promedio</div>
             <div class="kpi-val" data-usd="${avgTicket}">${formatMoney(avgTicket)}</div>
             <span class="badge badge-forest">Promedio por venta</span>
           </div>
-          <div class="kpi-card">
+          <div class="kpi-card" style="--stagger:1">
             <div class="kpi-label">Ganancia Neta Acumulada</div>
             <div class="kpi-val" data-usd="${netProfit}">${formatMoney(netProfit)}</div>
             <span class="badge badge-ochre">Margen real: ${marginPct}%</span>
@@ -773,12 +766,14 @@
     };
 
     function renderActiveView() {
-      const fn = VIEW_RENDERERS[activeTab];
-      if (fn) fn();
-      syncProductSelectOptions();
+      try {
+        const fn = VIEW_RENDERERS[activeTab];
+        if (fn) fn();
+        syncProductSelectOptions();
+      } catch (err) {
+        console.error('Error al renderizar vista:', err);
+      }
     }
-
-    MOBILE_QUERY.addEventListener('change', renderActiveView);
 
     // ==========================================
     // 4. MODALES CON TRANSICIÓN FLUIDA Y DETALLE
@@ -796,7 +791,7 @@
       const el = document.getElementById(id);
       if (!el) return;
       el.classList.remove('visible');
-      const delay = REDUCED_MOTION.matches ? 0 : 220;
+      const delay = REDUCED_MOTION.matches ? 0 : 240;
       setTimeout(() => {
         if (!el.classList.contains('visible')) el.classList.remove('open');
       }, delay);
@@ -952,7 +947,7 @@
           </div>
           <div style="display:flex; justify-content:space-between; gap:8px; margin-bottom:6px;">
             <span>Total abonado:</span>
-            <strong>$${paid.toFixed(2)}</strong>
+            <strong class="${justPaid ? 'just-updated' : ''}">$${paid.toFixed(2)}</strong>
           </div>
           <div style="display:flex; justify-content:space-between; gap:8px; padding-top:8px; border-top:1px solid rgba(255,255,255,0.15);">
             <span>Saldo por cobrar:</span>
@@ -961,12 +956,12 @@
         </div>
 
         ${
-          rest > 0
+          rest > 0 && o.stage !== 'cancelado'
             ? `
               <div style="margin-bottom:14px;">
                 <strong style="font-size:12px;">Registrar Nuevo Abono ($):</strong>
                 <form class="abono-form" id="partialPaymentForm" data-id="${escapeHtml(o.id)}">
-                  <input type="number" step="0.01" min="0.01" max="${rest.toFixed(2)}" name="amount" placeholder="Monto $" required style="width:110px;" inputmode="decimal" />
+                  <input type="number" step="0.01" min="0.01" max="${rest.toFixed(2)}" name="amount" placeholder="Monto $" required style="width:110px;" />
                   <select name="method">
                     <option value="Pago Móvil">Pago Móvil</option>
                     <option value="Zelle">Zelle</option>
@@ -993,7 +988,7 @@
           </a>
           <div style="display:flex; gap:8px;">
             <button type="button" class="btn-secondary" style="background:rgba(255,255,255,0.16); color:#fff; border:none;" data-action="edit-order" data-id="${escapeHtml(o.id)}">
-              Editar
+              Editar Pedido
             </button>
             <button type="button" class="btn-secondary" style="background:rgba(181,67,38,0.45); color:#fff; border:none;" data-action="delete-order" data-id="${escapeHtml(o.id)}">
               Eliminar
@@ -1010,7 +1005,7 @@
     // ==========================================
     function setOrderStage(id, newStage) {
       const order = orders.find((o) => o.id === id);
-      if (!order) return;
+      if (!order || !ALL_STAGES.includes(newStage)) return;
       order.stage = newStage;
       saveState();
       renderActiveView();
@@ -1050,12 +1045,11 @@
       if (!VIEW_RENDERERS[tabId] || tabId === activeTab) return;
       activeTab = tabId;
       document.querySelectorAll('.view-section').forEach((sec) => sec.classList.remove('active'));
-      document.querySelectorAll('.nav-pill, .rail-btn, .m-nav-item').forEach((btn) => {
+      document.querySelectorAll('.nav-pill, .rail-btn').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.tab === tabId);
       });
       document.getElementById(`view-${tabId}`)?.classList.add('active');
       renderActiveView();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
     document.addEventListener('keydown', (e) => {
@@ -1068,15 +1062,6 @@
       const tabBtn = e.target.closest('[data-tab]');
       if (tabBtn) {
         switchTab(tabBtn.dataset.tab);
-        return;
-      }
-
-      const mStageBtn = e.target.closest('[data-mobile-stage]');
-      if (mStageBtn) {
-        activeMobileStage = mStageBtn.dataset.mobileStage;
-        document.querySelectorAll('.m-stage-tab').forEach((b) => b.classList.remove('active'));
-        mStageBtn.classList.add('active');
-        renderPipeline();
         return;
       }
 
@@ -1112,28 +1097,6 @@
         case 'select-theme':
           applyTheme(themeId);
           openThemePickerModal();
-          break;
-        case 'open-mobile-tools': {
-          const mGoal = document.getElementById('mobileGoalInput');
-          if (mGoal) mGoal.value = settings.monthlyGoal || '';
-          openModal('mobileToolsModal');
-          break;
-        }
-        case 'go-growth-mobile':
-          closeModal('mobileToolsModal');
-          switchTab('growth');
-          break;
-        case 'trigger-backup':
-          closeModal('mobileToolsModal');
-          document.getElementById('btnExportBackup')?.click();
-          break;
-        case 'trigger-restore':
-          closeModal('mobileToolsModal');
-          document.getElementById('btnImportBackup')?.click();
-          break;
-        case 'trigger-reset':
-          closeModal('mobileToolsModal');
-          document.getElementById('btnResetSystem')?.click();
           break;
         case 'open-new-order':
           openCreateOrderModal();
@@ -1172,7 +1135,7 @@
       }
     });
 
-    // Drag & Drop Kanban (Escritorio)
+    // Drag & Drop Kanban
     document.addEventListener('dragstart', (e) => {
       const card = e.target.closest('[data-drag-id]');
       if (!card) return;
@@ -1205,19 +1168,22 @@
       });
     });
 
-    // Controles superiores y filtros
+    // Controles superiores y filtros con debounce
     const rateInput = document.getElementById('rateInput');
     const copRateInput = document.getElementById('copRateInput');
     const toggleCurrencyBtn = document.getElementById('toggleCurrencyBtn');
     const monthlyGoalInput = document.getElementById('monthlyGoalInput');
-    const mobileGoalInput = document.getElementById('mobileGoalInput');
+
+    const debouncedRenderActive = debounce(renderActiveView, 140);
+    const debouncedRenderOverview = debounce(renderOverview, 140);
+    const debouncedRenderPipeline = debounce(renderPipeline, 120);
 
     if (rateInput) {
       rateInput.value = settings.exchangeRate || '';
       rateInput.addEventListener('input', (e) => {
         settings.exchangeRate = Math.max(parseFloat(e.target.value) || 0, 0);
         saveState();
-        renderActiveView();
+        debouncedRenderActive();
       });
     }
 
@@ -1226,26 +1192,17 @@
       copRateInput.addEventListener('input', (e) => {
         settings.copRate = Math.max(parseFloat(e.target.value) || 0, 0);
         saveState();
-        renderActiveView();
+        debouncedRenderActive();
       });
-    }
-
-    function handleGoalChange(val) {
-      settings.monthlyGoal = Math.max(parseFloat(val) || 0, 0);
-      if (monthlyGoalInput) monthlyGoalInput.value = settings.monthlyGoal || '';
-      if (mobileGoalInput) mobileGoalInput.value = settings.monthlyGoal || '';
-      saveState();
-      renderOverview();
     }
 
     if (monthlyGoalInput) {
       monthlyGoalInput.value = settings.monthlyGoal || '';
-      monthlyGoalInput.addEventListener('input', (e) => handleGoalChange(e.target.value));
-    }
-
-    if (mobileGoalInput) {
-      mobileGoalInput.value = settings.monthlyGoal || '';
-      mobileGoalInput.addEventListener('input', (e) => handleGoalChange(e.target.value));
+      monthlyGoalInput.addEventListener('input', (e) => {
+        settings.monthlyGoal = Math.max(parseFloat(e.target.value) || 0, 0);
+        saveState();
+        debouncedRenderOverview();
+      });
     }
 
     updateCurrencyButtonLabel();
@@ -1258,10 +1215,9 @@
       renderActiveView();
     });
 
-    document.getElementById('searchOrdersInput')?.addEventListener('input', renderPipeline);
+    document.getElementById('searchOrdersInput')?.addEventListener('input', debouncedRenderPipeline);
     document.getElementById('financeStatusFilter')?.addEventListener('change', renderFinance);
 
-    // Autocompletar producto del catálogo en formulario de pedido
     const orderProductSelect = document.getElementById('orderProductSelect');
     const orderQtyInput = document.getElementById('orderQtyInput');
 
@@ -1278,7 +1234,6 @@
     orderProductSelect?.addEventListener('change', syncProductToOrderForm);
     orderQtyInput?.addEventListener('input', syncProductToOrderForm);
 
-    // Envío de formularios
     document.getElementById('productForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
       const fd = new FormData(e.target);
@@ -1325,9 +1280,9 @@
           if (paid !== safeNum(prev.paid)) {
             const diff = paid - safeNum(prev.paid);
             if (diff > 0) {
-              updatedPayments.push({ amount: diff, method: fd.get('method'), date: `${today} (ajuste)` });
+              updatedPayments.push({ amount: diff, method: String(fd.get('method') || 'Pago Móvil'), date: `${today} (ajuste)` });
             } else {
-              updatedPayments = paid > 0 ? [{ amount: paid, method: fd.get('method'), date: `${today} (editado)` }] : [];
+              updatedPayments = paid > 0 ? [{ amount: paid, method: String(fd.get('method') || 'Pago Móvil'), date: `${today} (editado)` }] : [];
             }
           }
 
@@ -1335,15 +1290,15 @@
             ...prev,
             customer: String(fd.get('customer') || '').trim(),
             phone: String(fd.get('phone') || '').replace(/\D/g, ''),
-            segment: fd.get('segment'),
+            segment: String(fd.get('segment') || 'Detal'),
             product: String(fd.get('product') || '').trim(),
             qty,
             costTotal,
             total,
             paid,
-            stage: finalStage,
-            method: fd.get('method'),
-            channel: fd.get('channel'),
+            stage: ALL_STAGES.includes(finalStage) ? finalStage : prev.stage,
+            method: String(fd.get('method') || 'Pago Móvil'),
+            channel: String(fd.get('channel') || 'WhatsApp'),
             delivery: String(fd.get('delivery') || '').trim() || 'Acordar entrega',
             payments: updatedPayments
           };
@@ -1365,17 +1320,17 @@
           id: `CT-${nextNum}`,
           customer: String(fd.get('customer') || '').trim(),
           phone: String(fd.get('phone') || '').replace(/\D/g, ''),
-          segment: fd.get('segment'),
+          segment: String(fd.get('segment') || 'Detal'),
           product: String(fd.get('product') || '').trim(),
           qty,
           costTotal,
           total,
           paid,
-          stage: finalStage,
-          method: fd.get('method'),
-          channel: fd.get('channel'),
+          stage: ALL_STAGES.includes(finalStage) ? finalStage : 'cotizando',
+          method: String(fd.get('method') || 'Pago Móvil'),
+          channel: String(fd.get('channel') || 'WhatsApp'),
           delivery: String(fd.get('delivery') || '').trim() || 'Acordar entrega',
-          payments: paid > 0 ? [{ amount: paid, method: fd.get('method'), date: today }] : []
+          payments: paid > 0 ? [{ amount: paid, method: String(fd.get('method') || 'Pago Móvil'), date: today }] : []
         });
       }
 
@@ -1391,11 +1346,11 @@
       e.preventDefault();
       const id = e.target.dataset.id;
       const o = orders.find((item) => item.id === id);
-      if (!o) return;
+      if (!o || o.stage === 'cancelado') return;
 
       const fd = new FormData(e.target);
       const amount = parseFloat(fd.get('amount')) || 0;
-      const method = fd.get('method');
+      const method = String(fd.get('method') || 'Pago Móvil');
       if (amount <= 0) return;
 
       o.paid = Math.min(safeNum(o.total), safeNum(o.paid) + amount);
@@ -1403,8 +1358,11 @@
       if (!Array.isArray(o.payments)) o.payments = [];
       o.payments.push({ amount, method, date: new Date().toLocaleDateString('es-VE') });
 
-      if (o.stage === 'cotizando') o.stage = 'apartado';
-      if (o.paid >= safeNum(o.total)) o.stage = 'entregar';
+      // No sobrescribir si el pedido ya estaba entregado o cancelado
+      if (o.stage !== 'entregado' && o.stage !== 'cancelado') {
+        if (o.stage === 'cotizando') o.stage = 'apartado';
+        if (o.paid >= safeNum(o.total)) o.stage = 'entregar';
+      }
 
       saveState();
       renderActiveView();
@@ -1465,22 +1423,23 @@
             alert('El archivo JSON no tiene un formato válido de respaldo de Coteria.');
             return;
           }
-          if (!confirm(`Se cargarán ${data.orders.length} pedidos y ${data.products.length} productos, reemplazando los actuales. ¿Continuar?`)) {
+          const cleanOrders = data.orders.map((o, i) => normalizeOrder(o, i)).filter(Boolean);
+          const cleanProducts = data.products.map((p, i) => normalizeProduct(p, i)).filter(Boolean);
+          if (!confirm(`Se cargarán ${cleanOrders.length} pedidos y ${cleanProducts.length} productos, reemplazando los actuales. ¿Continuar?`)) {
             return;
           }
-          orders = data.orders;
-          products = data.products;
-          if (data.settings) {
+          orders = cleanOrders;
+          products = cleanProducts;
+          if (data.settings && typeof data.settings === 'object') {
             settings = {
-              exchangeRate: safeNum(data.settings.exchangeRate),
-              copRate: safeNum(data.settings.copRate),
-              monthlyGoal: safeNum(data.settings.monthlyGoal),
+              exchangeRate: Math.max(safeNum(data.settings.exchangeRate), 0),
+              copRate: Math.max(safeNum(data.settings.copRate), 0),
+              monthlyGoal: Math.max(safeNum(data.settings.monthlyGoal), 0),
               activeCurrency: CURRENCIES.includes(data.settings.activeCurrency) ? data.settings.activeCurrency : 'USD'
             };
             if (rateInput) rateInput.value = settings.exchangeRate || '';
             if (copRateInput) copRateInput.value = settings.copRate || '';
             if (monthlyGoalInput) monthlyGoalInput.value = settings.monthlyGoal || '';
-            if (mobileGoalInput) mobileGoalInput.value = settings.monthlyGoal || '';
             updateCurrencyButtonLabel();
           }
           selectedCustomerName = orders[0]?.customer || '';
@@ -1507,7 +1466,6 @@
       if (rateInput) rateInput.value = '';
       if (copRateInput) copRateInput.value = '';
       if (monthlyGoalInput) monthlyGoalInput.value = '';
-      if (mobileGoalInput) mobileGoalInput.value = '';
       updateCurrencyButtonLabel();
       try {
         localStorage.removeItem(STORAGE_KEYS.orders);
@@ -1552,16 +1510,44 @@
       if (btnInstallPwa) btnInstallPwa.hidden = true;
     });
 
+    // Atajos del ícono de la PWA (manifest shortcuts)
     const params = new URLSearchParams(window.location.search);
     if (params.get('tab')) switchTab(params.get('tab'));
     if (params.get('action') === 'new-order') openCreateOrderModal();
 
-    if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {
-        // Silenciar si se abre en entorno sin soporte SW
+    if (
+      'serviceWorker' in navigator &&
+      (window.location.protocol === 'https:' ||
+        window.location.hostname === 'localhost' ||
+        window.location.hostname === '127.0.0.1')
+    ) {
+      let hasReloadedForSw = false;
+
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hasReloadedForSw) return;
+        hasReloadedForSw = true;
+        window.location.reload();
       });
+
+      navigator.serviceWorker
+        .register('./sw.js')
+        .then((registration) => {
+          registration.addEventListener('updatefound', () => {
+            const newWorker = registration.installing;
+            if (!newWorker) return;
+            newWorker.addEventListener('statechange', () => {
+              if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                newWorker.postMessage({ type: 'SKIP_WAITING' });
+              }
+            });
+          });
+        })
+        .catch(() => {
+          // Silenciar si se abre en entorno sin soporte SW
+        });
     }
 
+    // Inicialización segura
     renderActiveView();
   }
 
