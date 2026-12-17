@@ -53,6 +53,7 @@
 
 /* Paleta 3: Modo Oscuro Obsidiana & Menta */
 [data-theme="obsidian"] {
+  color-scheme: dark;
   --bg-canvas: #0B0F17;
   --bg-canvas-sticky: rgba(11, 15, 23, 0.92);
   --bg-card: #141B29;
@@ -62,17 +63,17 @@
   --bg-kanban-col: rgba(20, 27, 41, 0.65);
   --bg-track: #1F2937;
   --color-forest: #10B981;
-  --color-forest-soft: rgba(16, 185, 129, 0.16);
+  --color-forest-soft: rgba(16, 185, 129, 0.18);
   --color-ochre: #06B6D4;
-  --color-ochre-soft: rgba(6, 182, 212, 0.16);
+  --color-ochre-soft: rgba(6, 182, 212, 0.18);
   --color-ochre-text: #22D3EE;
   --color-terracotta: #F43F5E;
-  --color-terracotta-soft: rgba(244, 63, 94, 0.16);
-  --color-badge-dark-bg: rgba(241, 245, 249, 0.1);
+  --color-terracotta-soft: rgba(244, 63, 94, 0.2);
+  --color-badge-dark-bg: rgba(241, 245, 249, 0.12);
   --color-on-dark: #0B0F17;
   --text-primary: #F1F5F9;
   --text-secondary: #94A3B8;
-  --border-subtle: rgba(241, 245, 249, 0.1);
+  --border-subtle: rgba(241, 245, 249, 0.12);
   --shadow-lift: 0 14px 30px rgba(0, 0, 0, 0.35);
 }
 
@@ -217,7 +218,7 @@ body {
   min-width: 0;
 }
 
-/* Top Navbar fija con barra de ventanas despejada */
+/* Top Navbar fija con safe-area para móvil */
 .top-navbar {
   position: sticky;
   top: 0;
@@ -225,7 +226,7 @@ body {
   background: var(--bg-canvas-sticky);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  padding: 8px 0 12px;
+  padding: calc(8px + env(safe-area-inset-top)) 0 12px;
   margin-top: -8px;
   margin-bottom: 16px;
   display: grid;
@@ -309,7 +310,6 @@ body {
   color: var(--color-on-dark);
 }
 
-/* Columna derecha apilada: Respaldos arriba + Tasas abajo */
 .top-right-stack {
   display: flex;
   flex-direction: column;
@@ -360,7 +360,7 @@ body {
   background: transparent;
 }
 
-/* Secciones con transición fluida */
+/* Secciones */
 .view-section {
   display: none;
   will-change: opacity, transform;
@@ -403,7 +403,7 @@ body {
   font-size: 13px;
 }
 
-/* Botones con respuesta táctil */
+/* Botones */
 .btn-primary,
 .btn-secondary,
 .btn-secondary-sm,
@@ -677,7 +677,6 @@ body {
 .dot.forest { background: var(--color-forest); }
 .dot.terracotta { background: var(--color-terracotta); }
 
-/* Hot deals & Empty states */
 .section-subhead {
   display: flex;
   flex-wrap: wrap;
@@ -747,7 +746,7 @@ body {
   font-size: 13px;
 }
 
-/* Kanban Board & Drag and Drop */
+/* Kanban Board */
 .header-actions {
   display: flex;
   gap: 10px;
@@ -828,7 +827,6 @@ body {
   animation: itemPopIn 0.25s var(--ease-spring) backwards;
 }
 
-/* Color de tarjeta según la columna activa de la paleta */
 .k-card.stage-cotizando {
   background: var(--color-ochre-soft);
   border-color: var(--color-ochre);
@@ -979,9 +977,11 @@ body {
   border: 2px solid var(--color-forest);
 }
 
-/* Tablas */
+/* Tablas con scroll horizontal sin recortes */
 .table-responsive {
+  width: 100%;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .data-table {
@@ -995,6 +995,7 @@ body {
   text-align: left;
   padding: 12px 10px;
   border-bottom: 1px solid var(--border-subtle);
+  white-space: nowrap;
 }
 
 .data-table tbody tr {
@@ -1037,7 +1038,7 @@ body {
   transition: width 0.45s var(--ease-spring);
 }
 
-/* Modales con expansión fluida y backdrop blur */
+/* Modales */
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -1070,6 +1071,7 @@ body {
   width: 100%;
   max-width: 560px;
   max-height: 90vh;
+  max-height: 90dvh;
   overflow-y: auto;
   box-shadow: 0 24px 48px rgba(0, 0, 0, 0.24);
   opacity: 0;
@@ -1086,6 +1088,20 @@ body {
 .modal-box.modal-forest {
   background: var(--bg-forest-deep);
   color: #fff;
+  color-scheme: dark;
+}
+
+.modal-box.modal-forest select,
+.modal-box.modal-forest input {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.modal-box.modal-forest select option,
+[data-theme="obsidian"] select option {
+  background: #141B29;
+  color: #F1F5F9;
 }
 
 .modal-head {
@@ -1156,12 +1172,11 @@ body {
 .abono-form select {
   padding: 8px 10px;
   border-radius: 10px;
-  border: none;
+  border: 1px solid rgba(255, 255, 255, 0.22);
   font-family: inherit;
   font-size: 12px;
 }
 
-/* Sello de confirmación de pago */
 .paid-stamp-badge {
   display: inline-block;
   border: 2px solid #6EE7B7;
@@ -1242,7 +1257,7 @@ body {
   border: 1px solid rgba(128, 128, 128, 0.35);
 }
 
-/* Accesibilidad: movimiento reducido */
+/* Accesibilidad */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -1255,7 +1270,7 @@ body {
 }
 
 /* ==========================================
-   ESTRUCTURA ESCRITORIO (VERSIÓN ANTERIOR)
+   ESTRUCTURA ESCRITORIO
    ========================================== */
 @media (min-width: 921px) {
   .app-shell {
@@ -1280,7 +1295,6 @@ body {
     height: calc(100vh - 32px);
     position: sticky;
     top: 16px;
-    transition: background-color 0.25s var(--ease-smooth);
   }
 
   .top-navbar {
@@ -1359,7 +1373,6 @@ body {
   }
 }
 
-/* Ajuste intermedio para laptops pequeñas */
 @media (max-width: 1180px) and (min-width: 921px) {
   .top-navbar {
     display: flex;
@@ -1378,7 +1391,7 @@ body {
 }
 
 /* ==========================================
-   MÓVILES (SE MANTIENE COMO ESTÁ)
+   MÓVILES
    ========================================== */
 @media (max-width: 920px) {
   .overview-grid,
