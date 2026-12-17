@@ -173,7 +173,7 @@
       try {
         localStorage.setItem(STORAGE_KEYS.theme, found.id);
       } catch {
-        // Ignorar si storage está bloqueado
+        // Ignorar
       }
     }
 
@@ -185,7 +185,7 @@
         localStorage.setItem(STORAGE_KEYS.products, JSON.stringify(products));
         localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(settings));
       } catch {
-        // Ignorar errores de cuota
+        // Ignorar
       }
     }
 
@@ -216,13 +216,12 @@
 
     function updateCurrencyButtonLabel() {
       const btn = document.getElementById('toggleCurrencyBtn');
-      if (!btn) return;
       const labels = {
         USD: 'Moneda: $',
         BS: 'Moneda: Bs',
         COP: 'Moneda: COP'
       };
-      btn.textContent = labels[settings.activeCurrency] || 'Moneda: $';
+      if (btn) btn.textContent = labels[settings.activeCurrency] || 'Moneda: $';
     }
 
     function animateNumbers(rootEl) {
@@ -275,6 +274,77 @@
     // ==========================================
     // 3. RENDERIZADORES POR VISTA
     // ==========================================
+    function renderMobileOverview() {
+      const validOrders = orders.filter((o) => o && o.stage !== 'cancelado');
+      const totalSales = validOrders.reduce((acc, o) => acc + safeNum(o.total), 0);
+      const totalCollected = validOrders.reduce((acc, o) => acc + safeNum(o.paid), 0);
+      const totalPending = Math.max(totalSales - totalCollected, 0);
+      const goal = safeNum(settings.monthlyGoal);
+      const pctGoal = goal > 0 ? Math.min(Math.round((totalSales / goal) * 100), 100) : 0;
+
+      const rateText = document.getElementById('mobileRateText');
+      if (rateText) {
+        const bs = safeNum(settings.exchangeRate).toFixed(2);
+        const cop = safeNum(settings.copRate).toLocaleString('es-CO', { maximumFractionDigits: 0 });
+        rateText.textContent = `⇄ Tasa: Bs. ${bs} · COP ${cop}`;
+      }
+
+      const chip = document.getElementById('mobileCurrencyChip');
+      if (chip) {
+        chip.textContent = settings.activeCurrency === 'BS' ? 'Bs.' : settings.activeCurrency === 'COP' ? 'COP' : '$ USD';
+      }
+
+      const salesEl = document.getElementById('mobileHeroSales');
+      const goalTextEl = document.getElementById('mobileHeroGoalText');
+      const goalFillEl = document.getElementById('mobileHeroGoalFill');
+      const colEl = document.getElementById('mobileKpiCollected');
+      const penEl = document.getElementById('mobileKpiPending');
+
+      if (salesEl) salesEl.textContent = formatMoney(totalSales);
+      if (goalTextEl) goalTextEl.textContent = `Meta mensual: ${pctGoal}% completado (${formatMoney(goal)})`;
+      if (goalFillEl) goalFillEl.style.width = `${pctGoal}%`;
+      if (colEl) colEl.textContent = formatMoney(totalCollected);
+      if (penEl) penEl.textContent = formatMoney(totalPending);
+
+      const listEl = document.getElementById('mobileOrdersList');
+      if (!listEl) return;
+
+      listEl.innerHTML = validOrders.length
+        ? validOrders
+            .map((o) => {
+              const rest = Math.max(safeNum(o.total) - safeNum(o.paid), 0);
+              const isDone = o.stage === 'entregado';
+              const isPending = !isDone && rest > 0;
+              const waMsg = encodeURIComponent(`Hola ${o.customer}, te escribo de Coteria sobre tu pedido: ${o.product}.`);
+              return `
+                <div class="mobile-order-card ${isPending ? 'is-pending' : ''}" data-action="detail-order" data-id="${escapeHtml(o.id)}">
+                  <div class="moc-top">
+                    <div class="moc-left">
+                      <strong>${escapeHtml(o.customer)}</strong>
+                      <span>${escapeHtml(o.product)} · ${escapeHtml(o.delivery)}</span>
+                    </div>
+                    <div class="moc-right">
+                      <strong>${formatMoney(o.total)}</strong>
+                      ${
+                        isDone
+                          ? `<span class="moc-badge-done">Entregado ✓</span>`
+                          : rest > 0
+                          ? `<span class="moc-badge-pending">Falta ${formatMoney(rest)}</span>`
+                          : `<span class="moc-badge-done">Pagado ✓</span>`
+                      }
+                    </div>
+                  </div>
+                  <div class="moc-actions">
+                    <a class="moc-icon-btn" href="https://wa.me/${encodeURIComponent(o.phone)}?text=${waMsg}" target="_blank" rel="noopener noreferrer" data-action="stop-prop" aria-label="WhatsApp">✆</a>
+                    <button type="button" class="moc-icon-btn" data-action="edit-order" data-id="${escapeHtml(o.id)}" aria-label="Editar">✎</button>
+                  </div>
+                </div>
+              `;
+            })
+            .join('')
+        : `<div class="empty-box">No hay pedidos por atender. Toca el botón <strong>+</strong> para crear uno.</div>`;
+    }
+
     function renderOverview() {
       const validOrders = orders.filter((o) => o && o.stage !== 'cancelado');
       const totalSales = validOrders.reduce((acc, o) => acc + safeNum(o.total), 0);
@@ -394,6 +464,8 @@
             </div>
           `;
       }
+
+      renderMobileOverview();
     }
 
     function renderPipeline() {
@@ -797,6 +869,16 @@
       }, delay);
     }
 
+    function openMobileSettingsModal() {
+      const mRate = document.getElementById('mRateInput');
+      const mCop = document.getElementById('mCopRateInput');
+      const mGoal = document.getElementById('mGoalInput');
+      if (mRate) mRate.value = settings.exchangeRate || '';
+      if (mCop) mCop.value = settings.copRate || '';
+      if (mGoal) mGoal.value = settings.monthlyGoal || '';
+      openModal('mobileSettingsModal');
+    }
+
     function openThemePickerModal() {
       const container = document.getElementById('themeOptionsList');
       if (!container) return;
@@ -1045,7 +1127,7 @@
       if (!VIEW_RENDERERS[tabId] || tabId === activeTab) return;
       activeTab = tabId;
       document.querySelectorAll('.view-section').forEach((sec) => sec.classList.remove('active'));
-      document.querySelectorAll('.nav-pill, .rail-btn').forEach((btn) => {
+      document.querySelectorAll('.nav-pill, .rail-btn, .mnav-btn').forEach((btn) => {
         btn.classList.toggle('active', btn.dataset.tab === tabId);
       });
       document.getElementById(`view-${tabId}`)?.classList.add('active');
@@ -1059,6 +1141,12 @@
     });
 
     document.addEventListener('click', (e) => {
+      const stopEl = e.target.closest('[data-action="stop-prop"]');
+      if (stopEl) {
+        e.stopPropagation();
+        return;
+      }
+
       const tabBtn = e.target.closest('[data-tab]');
       if (tabBtn) {
         switchTab(tabBtn.dataset.tab);
@@ -1093,6 +1181,19 @@
       switch (action) {
         case 'open-theme-picker':
           openThemePickerModal();
+          break;
+        case 'open-mobile-settings':
+          openMobileSettingsModal();
+          break;
+        case 'trigger-export':
+          document.getElementById('btnExportBackup')?.click();
+          break;
+        case 'trigger-import':
+          document.getElementById('btnImportBackup')?.click();
+          break;
+        case 'trigger-reset':
+          closeModal('mobileSettingsModal');
+          document.getElementById('btnResetSystem')?.click();
           break;
         case 'select-theme':
           applyTheme(themeId);
@@ -1207,11 +1308,28 @@
 
     updateCurrencyButtonLabel();
 
-    toggleCurrencyBtn?.addEventListener('click', () => {
+    function cycleCurrency() {
       const nextIdx = (CURRENCIES.indexOf(settings.activeCurrency) + 1) % CURRENCIES.length;
       settings.activeCurrency = CURRENCIES[nextIdx];
       saveState();
       updateCurrencyButtonLabel();
+      renderActiveView();
+    }
+
+    toggleCurrencyBtn?.addEventListener('click', cycleCurrency);
+    document.getElementById('mobileCurrencyChip')?.addEventListener('click', cycleCurrency);
+
+    document.getElementById('mobileSettingsForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      settings.exchangeRate = Math.max(parseFloat(fd.get('exchangeRate')) || 0, 0);
+      settings.copRate = Math.max(parseFloat(fd.get('copRate')) || 0, 0);
+      settings.monthlyGoal = Math.max(parseFloat(fd.get('monthlyGoal')) || 0, 0);
+      if (rateInput) rateInput.value = settings.exchangeRate || '';
+      if (copRateInput) copRateInput.value = settings.copRate || '';
+      if (monthlyGoalInput) monthlyGoalInput.value = settings.monthlyGoal || '';
+      saveState();
+      closeModal('mobileSettingsModal');
       renderActiveView();
     });
 
@@ -1358,7 +1476,6 @@
       if (!Array.isArray(o.payments)) o.payments = [];
       o.payments.push({ amount, method, date: new Date().toLocaleDateString('es-VE') });
 
-      // No sobrescribir si el pedido ya estaba entregado o cancelado
       if (o.stage !== 'entregado' && o.stage !== 'cancelado') {
         if (o.stage === 'cotizando') o.stage = 'apartado';
         if (o.paid >= safeNum(o.total)) o.stage = 'entregar';
@@ -1510,7 +1627,6 @@
       if (btnInstallPwa) btnInstallPwa.hidden = true;
     });
 
-    // Atajos del ícono de la PWA (manifest shortcuts)
     const params = new URLSearchParams(window.location.search);
     if (params.get('tab')) switchTab(params.get('tab'));
     if (params.get('action') === 'new-order') openCreateOrderModal();
@@ -1547,7 +1663,6 @@
         });
     }
 
-    // Inicialización segura
     renderActiveView();
   }
 
